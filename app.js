@@ -3,7 +3,7 @@ import {
   deepClone, makeId, normalizeStore, personById, interactionsFor, lastInteraction,
   relationshipState, openCommitmentsFor, opportunitiesFor,
   computeSignals, formatDate, formatRelative,
-  peopleToCSV, reportToMarkdown, parseContactsCSV, auditStore, repairStore, buildRelationalOpportunities
+  peopleToCSV, reportToMarkdown, parseContactsCSV, auditStore, repairStore, buildRelationalOpportunities, suggestCapturePerson
 } from "./core.js";
 import { bootstrapAuth, cloudIsConfigured, hydrateUser, requestPasswordReset, signIn, signOut, signUp, updatePassword, useLocalMode } from "./auth.js";
 import { CloudConflictError, deleteCloudAccount, loadCloudWorkspace, saveCloudWorkspace, testCloudConnection } from "./cloud.js";
@@ -362,7 +362,7 @@ function relationalGoalPanel() {
         <div class="opportunity-rank-list">${results.slice(0,3).map((result,index)=>relationalOpportunityCard(result,index)).join("")}</div>
         <button class="text-btn opportunity-all" data-action="open-goal-network">VER LA RED POR OBJETIVO →</button>
       </div>` :
-      `<div class="agent-no-match"><strong>NO ENCONTRÉ EVIDENCIA SUFICIENTE</strong><p>Con los datos registrados no puedo sostener una recomendación para “${esc(goal)}”. Agregá contexto real o probá otro objetivo.</p></div>`
+      `<div class="agent-no-match"><strong>NO ENCONTRÉ EVIDENCIA SUFICIENTE</strong><p>Con los datos registrados no puedo sostener una recomendación para “${esc(goal)}”. Agregá contexto real o probá otro objetivo.</p><button class="btn btn-ghost" data-action="open-capture">AGREGAR CONTEXTO</button></div>`
     }
   </section>`;
 }
@@ -376,6 +376,7 @@ function relationalOpportunityCard(result, index) {
       <span class="opportunity-person-meta">${esc(personMeta(person))}</span>
       <h3>${esc(person.name)}</h3>
       <p>${esc(result.reason)}</p>
+      ${index===0 && result.evidence.length ? `<div class="opportunity-proof"><span>Evidencia registrada · ${esc((result.evidence.find(item=>item.source==="interacción")||result.evidence[0]).source)}</span></div><p>${esc((result.evidence.find(item=>item.source==="interacción")||result.evidence[0]).text)}</p><p><strong>Próximo movimiento:</strong> ${esc(result.suggested_action)}</p>` : ""}
       <div class="opportunity-proof"><span>${result.evidence.length} evidencia${result.evidence.length===1?"":"s"}</span><span>Confianza ${esc(result.confidence)}</span></div>
     </div>
     <div class="opportunity-rank-score"><strong>${result.relevance_score}</strong><span>RELEVANCIA</span></div>
@@ -1122,8 +1123,18 @@ async function handleAction(target) {
     const draft=document.querySelector("#capture-draft")?.value.trim()||"";
     ui.captureDraft=draft;
     const kind=el.dataset.kind;
-    openEntityForm(kind, "", el.dataset.personId || ui.capturePersonId || "");
+    const explicit = el.dataset.personId || "";
+    const suggested = !explicit && kind !== "person" ? suggestCapturePerson(store.people, draft) : "";
+    openEntityForm(kind, "", explicit || suggested);
     applyCaptureDraft(kind,draft);
+    if (suggested) {
+      const select = document.querySelector("#entity-form select[name=personId]");
+      if (select) {
+        const hint = document.createElement("small");
+        hint.textContent = "Contacto sugerido por coincidencia de nombre. Confirmalo antes de guardar.";
+        select.after(hint);
+      }
+    }
     ui.captureDraft="";
   }
   else if (action === "capture-for-person") openCapture(id);
