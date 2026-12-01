@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeStore, relationshipState, computeSignals, buildMeetingBrief, peopleToCSV,
-  reportToMarkdown, daysBetween, parseContactsCSV, auditStore, repairStore, buildRelationalOpportunities, SCHEMA_VERSION
+  reportToMarkdown, daysBetween, parseContactsCSV, auditStore, repairStore, buildRelationalOpportunities, suggestCapturePerson, SCHEMA_VERSION
 } from "./core.js";
 import { canonicalRelationalClaim, hashRelationalClaim, buildSolanaMemoPayload, solanaExplorerUrl } from "./solana.js";
 
@@ -146,4 +146,28 @@ test("invalid interaction dates fail safely without NaN relationship signals",()
   assert.ok(signal);
   assert.doesNotMatch(signal.body,/NaN/);
   assert.match(signal.body,/fecha inválida/i);
+});
+
+
+test("capture suggests a single exact full name, ignoring case and accents",()=>{
+  assert.equal(suggestCapturePerson([{id:"p1",name:"Paula Méndez"}],"Hoy hablé con PAULA MENDEZ."),"p1");
+});
+test("capture does not match a name inside another word",()=>{
+  assert.equal(suggestCapturePerson([{id:"p1",name:"Ana Paz"}],"Hablé con Mariana Pazos."),"");
+});
+test("capture abstains when several contacts are mentioned",()=>{
+  assert.equal(suggestCapturePerson([{id:"p1",name:"Ana Paz"},{id:"p2",name:"Leo Santos"}],"Ana Paz me presentó a Leo Santos."),"");
+});
+test("capture abstains when two contacts share a name",()=>{
+  assert.equal(suggestCapturePerson([{id:"p1",name:"Ana Paz"},{id:"p2",name:"Ana Paz"}],"Hablé con Ana Paz."),"");
+});
+test("capture does not guess based on single names or missing drafts",()=>{
+  assert.equal(suggestCapturePerson([{id:"p1",name:"Paula"}],"Paula me escribió."),"");
+  assert.equal(suggestCapturePerson([{id:"p1",name:"Paula Méndez"}],null),"");
+});
+test("capture handles malformed people without creating records",()=>{
+  const people=[null,{id:"p1",name:"Paula Méndez"}];
+  assert.equal(suggestCapturePerson(people,"Paula Méndez"),"p1");
+  assert.equal(people.length,2);
+  assert.equal(suggestCapturePerson(null,"Paula Méndez"),"");
 });
