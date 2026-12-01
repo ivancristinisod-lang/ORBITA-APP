@@ -598,3 +598,19 @@ export function repairStore(input) {
   store.updatedAt = new Date().toISOString();
   return store;
 }
+
+
+// Conservative local suggestion only; the user confirms the selected contact in the form.
+export function suggestCapturePerson(people, draft) {
+  const words = value => typeof value === "string"
+    ? value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").match(/[\p{L}\p{N}]+/gu) || []
+    : [];
+  const text = ` ${words(draft).join(" ")} `;
+  if (!Array.isArray(people) || !text.trim()) return "";
+  const matches = people.filter(person => {
+    const name = words(person?.name);
+    return typeof person?.id === "string" && person.id && name.length >= 2 &&
+      text.includes(` ${name.join(" ")} `);
+  });
+  return matches.length === 1 ? matches[0].id : "";
+}
